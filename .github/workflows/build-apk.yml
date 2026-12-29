@@ -23,7 +23,7 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Find project, fix import and Build Debug APK
+      - name: Find project, patch fixes and Build Debug APK
         run: |
           if [ -z "$(find . -maxdepth 3 -name 'settings.gradle.kts' -print -quit)" ]; then
             ZIP_FILE=$(find . -maxdepth 2 -name '*.zip' -print -quit)
@@ -42,10 +42,32 @@ jobs:
           PROJECT_DIR=$(dirname "$SETTINGS")
           cd "$PROJECT_DIR"
 
-          VC_FILE="app/src/main/java/com/holaai/companion/ui/VoiceCallScreen.kt"
-          if [ -f "$VC_FILE" ] && ! grep -q "import java.util.Locale" "$VC_FILE"; then
-            sed -i '1a import java.util.Locale' "$VC_FILE"
-          fi
+          python3 - << 'PYEOF'
+          import pathlib
+
+          vc = pathlib.Path("app/src/main/java/com/holaai/companion/ui/VoiceCallScreen.kt")
+          if vc.exists():
+              t = vc.read_text()
+              if "import java.util.Locale" not in t:
+                  t = t.replace("package com.holaai.companion.ui\n", "package com.holaai.companion.ui\nimport java.util.Locale\n", 1)
+                  vc.write_text(t)
+
+          vt = pathlib.Path("app/src/main/java/com/holaai/companion/network/VoiceTtsService.kt")
+          if vt.exists():
+              t = vt.read_text()
+              t = t.replace('Regex("[\\p{So}\\p{Cs}]")', 'Regex("""[\\p{So}\\p{Cs}]""")')
+              vt.write_text(t)
+
+          ha = pathlib.Path("app/src/main/java/com/holaai/companion/ui/HolaApp.kt")
+          if ha.exists():
+              t = ha.read_text()
+              t = t.replace(
+                  "onPlayVoiceNote = { msg -> voiceService.speak(msg.text, settings) },",
+                  "onPlayVoiceNote = { msg -> scope.launch { voiceService.speak(msg.text, settings) } },"
+              )
+              ha.write_text(t)
+          print("All 3 patches applied!")
+          PYEOF
 
           gradle assembleDebug --no-daemon
 
