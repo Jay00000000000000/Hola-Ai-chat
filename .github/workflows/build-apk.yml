@@ -23,7 +23,7 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Find project and Build Debug APK
+      - name: Find project, fix import and Build Debug APK
         run: |
           if [ -z "$(find . -maxdepth 3 -name 'settings.gradle.kts' -print -quit)" ]; then
             ZIP_FILE=$(find . -maxdepth 2 -name '*.zip' -print -quit)
@@ -35,14 +35,18 @@ jobs:
 
           SETTINGS=$(find . -maxdepth 4 -name 'settings.gradle.kts' -print -quit)
           if [ -z "$SETTINGS" ]; then
-            echo "ERROR: settings.gradle.kts kahin nahi mila! Repo mein ye files hain:"
-            find . -maxdepth 3 -not -path './.git*'
+            echo "ERROR: settings.gradle.kts kahin nahi mila!"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$SETTINGS")
-          echo "Building Android project in: $PROJECT_DIR"
           cd "$PROJECT_DIR"
+
+          VC_FILE="app/src/main/java/com/holaai/companion/ui/VoiceCallScreen.kt"
+          if [ -f "$VC_FILE" ] && ! grep -q "import java.util.Locale" "$VC_FILE"; then
+            sed -i '1a import java.util.Locale' "$VC_FILE"
+          fi
+
           gradle assembleDebug --no-daemon
 
       - name: Upload APK
