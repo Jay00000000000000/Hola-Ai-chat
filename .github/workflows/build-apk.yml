@@ -23,11 +23,30 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Find project and Build Debug APK
+        run: |
+          if [ -z "$(find . -maxdepth 3 -name 'settings.gradle.kts' -print -quit)" ]; then
+            ZIP_FILE=$(find . -maxdepth 2 -name '*.zip' -print -quit)
+            if [ -n "$ZIP_FILE" ]; then
+              echo "Unzipping $ZIP_FILE..."
+              unzip -o "$ZIP_FILE" -d ./extracted
+            fi
+          fi
+
+          SETTINGS=$(find . -maxdepth 4 -name 'settings.gradle.kts' -print -quit)
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: settings.gradle.kts kahin nahi mila! Repo mein ye files hain:"
+            find . -maxdepth 3 -not -path './.git*'
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "Building Android project in: $PROJECT_DIR"
+          cd "$PROJECT_DIR"
+          gradle assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: HolaAI-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: "**/app/build/outputs/apk/debug/app-debug.apk"
